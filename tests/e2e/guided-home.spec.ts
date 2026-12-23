@@ -74,6 +74,21 @@ test("the menu is keyboard-operable and switches language in place", async ({ pa
         expect(await missingMessages(page)).toEqual([]);
 });
 
+test("a late heading focus does not take focus from an opened menu", async ({ page }) => {
+        // Hold animation frames back so the menu always opens before the heading's turn.
+        await page.addInitScript(() => {
+                const frame = window.requestAnimationFrame.bind(window);
+                window.requestAnimationFrame = (callback) => window.setTimeout(() => frame(callback), 1500);
+        });
+        await open(page, "expanded");
+        await page.getByRole("button", { name: "Menu" }).focus();
+        await page.keyboard.press("Enter");
+        const first = page.getByRole("menuitem", { name: "Check this PC again" });
+        await expect(first).toBeFocused();
+        await page.waitForTimeout(2000);
+        await expect(first).toBeFocused();
+});
+
 test("Korean home fits the 900 px minimum window", async ({ page }) => {
         await page.setViewportSize({ width: 900, height: 620 });
         await open(page, "expanded", "ko");

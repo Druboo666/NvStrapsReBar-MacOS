@@ -66,9 +66,15 @@ export const GuidedApp = ({ snapshot }: { snapshot: SystemSnapshot }) => {
                 [page, go, installUi, setInstallUi, startNewPreparation],
         );
 
-        // Move focus to the new heading whenever the page or install screen changes.
+        // Move focus to the new heading whenever the page or install screen changes, unless
+        // the user has moved it since, for example by opening the menu before this frame.
         useEffect(() => {
-                requestAnimationFrame(() => titleRef.current?.focus({ preventScroll: true }));
+                const before = document.activeElement;
+                const frame = requestAnimationFrame(() => {
+                        const now = document.activeElement;
+                        if (now === before || now === document.body) titleRef.current?.focus({ preventScroll: true });
+                });
+                return () => cancelAnimationFrame(frame);
         }, [page, screen]);
         // A refresh can remove the focused control without changing the screen; keep focus on the page.
         useEffect(() => {
