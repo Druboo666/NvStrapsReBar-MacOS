@@ -1,0 +1,28 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "build": {
+    "beforeDevCommand": "npm run prepare:macos && npm run dev",
+    "beforeBuildCommand": "npm run build && npm run prepare:macos"
+  },
+  "bundle": {
+    "targets": ["app", "dmg"],
+    "icon": ["icons/icon.icns", "icons/icon.png"],
+    "category": "Utility",
+    "copyright": "MIT License, NvStrapsReBar contributors",
+    "externalBin": ["../target/macos-helper/nvstraps-rebar-macos-helper"],
+    "resources": {
+      "../target/x86_64-unknown-uefi/release/NvStrapsReBar.ffs": null,
+      "../target/external-efi/NvStrapsDiagnostic.efi": null,
+      "../target/external-efi/NvStrapsLoader.efi": null,
+      "../secure-boot/NvStrapsReBar-db.cer": null,
+      "../target/macos-driver/NvStrapsReBar.ffs": "NvStrapsReBar.ffs"
+    },
+    "shortDescription": "Resizable BAR for NVIDIA GTX 16 and RTX 20 series GPUs",
+    "longDescription": "Prepares a motherboard BIOS file that carries the NvStrapsReBar UEFI driver and configures that driver, so that NVIDIA Turing GPUs get a larger Resizable BAR.",
+    "macOS": {
+      "minimumSystemVersion": "13.0",
+      "signingIdentity": "-",
+      "hardenedRuntime": false
+    }
+  }
+}

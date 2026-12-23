@@ -1,0 +1,128 @@
+@font-face {
+        font-family: "Pretendard Variable";
+        src: url("./assets/fonts/PretendardVariable.woff2") format("woff2-variations");
+        font-style: normal;
+        font-weight: 45 920;
+        font-display: swap;
+}
+
+@font-face {
+        font-family: "Jetendard";
+        src: url("./assets/fonts/Jetendard/Jetendard-Regular.woff2") format("woff2");
+        font-style: normal;
+        font-weight: 400;
+        font-display: swap;
+}
+
+@font-face {
+        font-family: "Jetendard";
+        src: url("./assets/fonts/Jetendard/Jetendard-SemiBold.woff2") format("woff2");
+        font-style: normal;
+        font-weight: 600;
+        font-display: swap;
+}
+
+@font-face {
+        font-family: "Jetendard";
+        src: url("./assets/fonts/Jetendard/Jetendard-Bold.woff2") format("woff2");
+        font-style: normal;
+        font-weight: 700;
+        font-display: swap;
+}
+
+:root {
+        -webkit-font-smoothing: antialiased;
+        -moz-osx-font-smoothing: grayscale;
+        font-family: "Segoe UI Variable Text", "Segoe UI", sans-serif;
+        color: var(--ink);
+        background: var(--bg);
+        font-synthesis: none;
+        --bg: #11161d;
+        --surface: #181f28;
+        --surface2: #202a35;
+        --line: #35414f;
+        --muted: #a0adbb;
+        --ink: #edf2f7;
+        --accent: #8ab9f8;
+        --accent-hover: #acd0ff;
+        --accent-soft: #22354d;
+        --on-accent: #102136;
+        --ok: #79c99c;
+        --warn: #dfb96e;
+        --bad: #ee918b;
+        --ko-weight-body: 400;
+        --ko-weight-supporting: 450;
+        --ko-weight-label: 550;
+        --ko-weight-button: 650;
+        --ko-weight-section: 680;
+        --ko-weight-page: 720;
+        --font-technical: "Jetendard", monospace;
+}
+html:lang(ko) {
+        font-family: "Pretendard Variable", Pretendard, "Segoe UI Variable Text",
+                "Segoe UI", "Malgun Gothic", sans-serif;
+        font-weight: var(--ko-weight-body);
+}
+html:lang(ko) label {
+        font-weight: var(--ko-weight-label);
+}
+html:lang(ko) button {
+        font-weight: var(--ko-weight-button);
+}
+html:lang(ko) :where(h2, h3, h4, h5) {
+        font-weight: var(--ko-weight-section);
+}
+html:lang(ko) h1 {
+        font-weight: var(--ko-weight-page);
+}
+* {
+        box-sizing: border-box;
+}
+html,
+body,
+#root {
+        margin: 0;
+        min-width: 320px;
+        min-height: 100%;
+        background: var(--bg);
+}
+button,
+select,
+input,
+textarea {
+        font: inherit;
+}
+:where(code, pre, kbd, samp) {
+        font-family: var(--font-technical);
+        font-weight: 400;
+}
+input,
+textarea {
+        border-radius: 6px;
+}
+button:active:not(:disabled) {
+        scale: 0.96;
+}
+button:focus-visible,
+select:focus-visible,
+input:focus-visible,
+textarea:focus-visible {
+        outline: 2px solid var(--accent);
+        outline-offset: 2px;
+}
+button:disabled {
+        opacity: 0.42;
+        cursor: not-allowed;
+}
+@media (prefers-reduced-motion: reduce) {
+        * {
+                animation: none !important;
+                scroll-behavior: auto !important;
+                transition: none !important;
+        }
+        button:active:not(:disabled) {
+                scale: none;
+        }
+}
+
+

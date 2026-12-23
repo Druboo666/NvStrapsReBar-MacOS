@@ -1,0 +1,278 @@
+name: Tauri application
+
+# Pull requests carry the validation; a master push only releases (Release.yml), and the release
+# gate accepts the pull request's runs of this workflow as the evidence for what ships.
+on:
+  pull_request:
+    branches: ["master"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: tauri-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  scope:
+    name: Decide whether heavy CI is required
+    runs-on: ubuntu-latest
+    outputs:
+      run-heavy: ${{ steps.scope.outputs.run-heavy }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+      - id: scope
+        name: Classify the change
+        env:
+          CI_SCOPE_EVENT_NAME: ${{ github.event_name }}
+          CI_SCOPE_BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          CI_SCOPE_HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          CI_SCOPE_TEXT: ${{ github.event.pull_request.title || '' }}
+        run: node tools/ci-scope.mjs
+
+  docs:
+    name: Documentation checks
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+      - name: Check Markdown links and issue forms
+        run: npm run check:docs
+      - name: Test the CI, documentation and release tooling
+        run: npm run check:ci-scope
+
+  frontend:
+    name: Frontend and browser checks
+    needs: scope
+    if: needs.scope.outputs.run-heavy == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+      - name: Install dependencies
+        run: npm ci
+      - name: Typecheck, unit test, and build
+        run: npm run check
+      - name: Install Chromium
+        run: npx playwright install --with-deps chromium
+      - name: Run browser journeys
+        run: npm run test:e2e
+      # The gallery's screens of the Linux app are taken here, on Linux, and committed from this
+      # artifact. The other screens are captured on Windows by the same script.
+      - name: Capture the Linux screens of the gallery
+        run: node scripts/capture-frontend-gallery.mjs
+      - name: Upload the Linux screens of the gallery
+        uses: actions/upload-artifact@v7
+        with:
+          name: linux-gallery
+          path: docs/frontend-gallery/*-linux-*.png
+          if-no-files-found: error
+          retention-days: 7
+      - name: Upload browser report on failure
+        if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: playwright-report
+          path: |
+            playwright-report/
+            test-results/
+          if-no-files-found: ignore
+          retention-days: 7
+
+  native-windows:
+    name: Rust backend and Windows shell
+    needs: scope
+    if: needs.scope.outputs.run-heavy == 'true'
+    runs-on: windows-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: x86_64-unknown-uefi
+          components: rustfmt, clippy
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: . -> target
+      - name: Install dependencies
+        run: npm ci
+      - name: Enforce the Rust-only source boundary
+        run: npm run check:riir
+      - name: Locate OpenSSL for the EFI signer
+        shell: pwsh
+        run: |
+          # The signer builds Authenticode itself and asks OpenSSL only for the RSA signature.
+          $openssl = (Get-Command openssl -ErrorAction SilentlyContinue).Source
+          if (-not $openssl) { $openssl = 'C:\Program Files\Git\usr\bin\openssl.exe' }
+          & $openssl version
+          if ($LASTEXITCODE -ne 0) { throw "OpenSSL is unavailable at $openssl" }
+          "NVSTRAPS_OPENSSL=$openssl" >> $env:GITHUB_ENV
+      - name: Build the UEFI resources required by the Tauri manifest
+        run: npm run build:firmware
+      - name: Check formatting
+        run: cargo fmt --all -- --check
+      - name: Lint Rust workspace
+        run: cargo clippy --workspace --all-targets -- -D warnings
+      - name: Test Rust workspace
+        run: cargo test --workspace --all-targets
+      - name: Check no_std core
+        run: cargo check -p nvstraps-core --no-default-features
+      - name: Build native application
+        run: npm run tauri:ci
+      - name: Build the external EFI tools
+        run: npm run build:external
+      - name: Check Windows reads the signature the Release workflow makes
+        shell: pwsh
+        run: |
+          # Pull requests have no signing key; a throwaway key exercises the same signer and check.
+          $work = New-Item -ItemType Directory -Path (Join-Path $env:RUNNER_TEMP "nvstraps-signing-$([guid]::NewGuid())")
+          try {
+            & $env:NVSTRAPS_OPENSSL req -x509 -newkey rsa:2048 -sha256 -nodes -days 30 -subj '/CN=NvStrapsReBar CI' -keyout "$work/ci.key" -out "$work/ci.pem" 2>$null
+            & $env:NVSTRAPS_OPENSSL x509 -in "$work/ci.pem" -outform DER -out "$work/ci.cer"
+            & target/release/external/nvstraps-external-tool.exe sign target/external-efi/NvStrapsLoader.efi "$work/ci.cer" "$work/ci.key" "$work/signed.efi"
+            if ($LASTEXITCODE -ne 0) { throw 'signing failed' }
+            # The same check the Release workflow runs on the project key.
+            ./scripts/check-efi-signatures.ps1 -Certificate "$work/ci.cer" -Images "$work/signed.efi"
+          } finally {
+            Remove-Item -Recurse -Force -LiteralPath $work
+          }
+      - name: Package the Windows installer
+        shell: pwsh
+        run: ./scripts/build-installer.ps1
+
+  # The Windows job cannot compile the Linux machine adapter (src-tauri/src/linux), so this job
+  # lints, tests and builds the same workspace against WebKitGTK. Its tests read fixture trees
+  # that stand in for /sys and /proc. It then builds the .deb and .rpm, installs the .deb on the
+  # runner and starts the application under a virtual display: the application only reads the
+  # runner, and the root helper is started with no input, so no firmware variable is written.
+  # The installed application is then started once per desktop session on a stand-in NVIDIA GPU
+  # tree, to see which WebKit rendering variable it sets.
+  # The packages are checked here and not uploaded.
+  native-linux:
+    name: Rust backend and Linux shell
+    needs: scope
+    if: needs.scope.outputs.run-heavy == 'true'
+    # The oldest supported Ubuntu, the one the release is built on, so a package that
+    # builds, installs and starts here also runs on everything newer.
+    runs-on: ubuntu-22.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          # musl: the packaged root helper is the static build.
+          targets: x86_64-unknown-uefi, x86_64-unknown-linux-musl
+          components: clippy
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: . -> target
+      - name: Install the WebKitGTK development packages and the packaging tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install --yes --no-install-recommends \
+            libwebkit2gtk-4.1-dev libjavascriptcoregtk-4.1-dev libgtk-3-dev libsoup-3.0-dev \
+            librsvg2-dev libayatana-appindicator3-dev libxdo-dev libssl-dev rpm gnupg apt-utils \
+            createrepo-c dnf xvfb
+      - name: Install dependencies
+        run: npm ci
+      - name: Build the UEFI resources required by the Tauri manifest
+        run: npm run build:firmware
+      - name: Lint Rust workspace
+        run: cargo clippy --workspace --all-targets -- -D warnings
+      - name: Test Rust workspace
+        run: cargo test --workspace --all-targets
+      - name: Build the application and its deb and rpm packages
+        run: npm run build:linux-packages
+      - name: Check the packages, install the deb and start the application
+        run: npm run check:linux-packages -- --install
+      - name: Check which rendering variable WebKit is given beside a stand-in NVIDIA driver
+        # The installed application on a GPU tree made for this run, inside a private mount
+        # namespace. No GPU is involved: it shows which variable each desktop session gets.
+        run: sudo bash scripts/test-linux-rendering.sh /usr/bin/nvstraps-rebar
+      - name: Sign a copy of the rpm with a key made for this run and verify it
+        # The release signs with the project key, which a pull request never sees. This
+        # proves the same scripts on the image the release is built on.
+        run: bash scripts/test-rpm-signing.sh
+      - name: Build an apt repository from the deb, sign it with a key made for this run and check it with apt
+        # The same reason as above, for the repository that LinuxRepository.yml publishes.
+        run: bash scripts/test-apt-repository.sh
+      - name: Build a dnf repository from the rpm, sign it with a key made for this run and check it with dnf
+        # And for the dnf repository beside it.
+        run: bash scripts/test-dnf-repository.sh
+
+  # Drives the real application, not the browser preview, through the guided deployment with retail
+  # vendor BIOS images. Only the machine's hardware, firmware variables, reboots and nvidia-smi are
+  # simulated (docs/REAL_APP_E2E.md). The archives stay in the Actions cache; no step uploads an
+  # image, an archive or a file the application derived from one.
+  real-app:
+    name: Real app with vendor firmware
+    needs: scope
+    if: needs.scope.outputs.run-heavy == 'true'
+    runs-on: windows-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: x86_64-unknown-uefi
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: . -> target
+          key: real-app
+      - name: Install dependencies
+        run: npm ci
+      - name: Restore vendor firmware archives
+        uses: actions/cache@v6
+        with:
+          path: .cache/vendor-firmware/archives
+          key: vendor-firmware-${{ hashFiles('tests/real-app/vendor-firmware.json') }}
+      - name: Download and verify vendor firmware
+        run: node tools/fetch-vendor-firmware.mjs
+      - name: Report the WebView2 runtime
+        shell: pwsh
+        run: |
+          # The runner image lists Edge but not the Evergreen WebView2 runtime the app needs.
+          $versions = 'HKLM:\SOFTWARE\WOW6432Node\Microsoft\EdgeUpdate\Clients\{F3017226-FE2A-4295-8BDF-00C3A9A7E4C5}',
+            'HKCU:\Software\Microsoft\EdgeUpdate\Clients\{F3017226-FE2A-4295-8BDF-00C3A9A7E4C5}' |
+            ForEach-Object { (Get-ItemProperty $_ -ErrorAction SilentlyContinue).pv } | Where-Object { $_ }
+          if (-not $versions) { throw 'The WebView2 runtime is not installed on this runner' }
+          "WebView2 runtime $($versions -join ', ')"
+      - name: Build the application on a simulated machine
+        run: npm run tauri:simulated
+      - name: Drive the real application
+        run: npm run test:real-app
+      - name: Upload screenshots and logs on failure
+        if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: real-app-diagnostics
+          path: |
+            test-results/real-app/**/*.png
+            test-results/real-app/**/*.log
+          if-no-files-found: ignore
+          retention-days: 7

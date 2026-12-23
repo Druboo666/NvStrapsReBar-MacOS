@@ -1,0 +1,35 @@
+name: macOS application
+
+on:
+  push:
+    branches: ["master"]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  app:
+    runs-on: macos-15-intel
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt, clippy
+      - run: npm ci
+      - name: Prepare the bundled helper and driver
+        run: npm run prepare:macos
+      - run: cargo fmt --all -- --check
+      - run: cargo clippy -p nvstraps-rebar -p nvstraps-macos-helper -p nvstraps-linux-helper --all-targets -- -D warnings
+      - run: cargo test -p nvstraps-rebar -p nvstraps-macos-helper -p nvstraps-linux-helper
+      - run: npx tauri build
+      - uses: actions/upload-artifact@v7
+        with:
+          name: NvStrapsReBar-macOS
+          path: target/release/bundle/dmg/*.dmg

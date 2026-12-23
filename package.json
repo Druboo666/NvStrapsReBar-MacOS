@@ -1,0 +1,63 @@
+{
+  "name": "nvstraps-rebar-tauri",
+  "private": true,
+  "version": "1.1.28",
+  "type": "module",
+  "engines": {
+    "node": ">=24"
+  },
+  "scripts": {
+    "dev": "vite --host 127.0.0.1 --port 1420",
+    "build": "tsc -b && vite build",
+    "preview": "vite preview --host 127.0.0.1 --port 4173",
+    "typecheck": "tsc -b --pretty false",
+    "test": "vitest run src --passWithNoTests",
+    "test:watch": "vitest src",
+    "test:e2e": "playwright test",
+    "test:real-app": "playwright test --config playwright.real-app.config.ts",
+    "check": "npm run typecheck && npm run test && npm run build && npm run check:third-party && npm run check:docs && npm run check:i18n && npm run check:ci-scope",
+    "check:ci-scope": "node --test tools/ci-scope.test.mjs tools/release-plan.test.mjs tools/apply-version.test.mjs tools/publish-release.test.mjs tools/release-gate.test.mjs tools/check-docs.test.mjs tools/fetch-vendor-firmware.test.mjs tools/i18n-template.test.mjs",
+    "check:docs": "node tools/check-docs.mjs",
+    "check:i18n": "node tools/i18n-template.mjs --check",
+    "i18n:template": "node tools/i18n-template.mjs",
+    "check:third-party": "node tools/check-third-party-assets.mjs",
+    "check:riir": "node tools/check-riir.mjs",
+    "check:unsafe": "node tools/check-uefi-unsafe.mjs",
+    "check:rust": "npm run check:riir && npm run check:unsafe && cargo fmt --all -- --check && cargo clippy --workspace --all-targets -- -D warnings && cargo test --workspace --all-targets && cargo check -p nvstraps-core --no-default-features",
+    "check:miri": "pwsh -NoProfile -File scripts/check-miri.ps1",
+    "build:firmware": "cargo build -p nvstraps-uefi --release --target x86_64-unknown-uefi && cargo run -p nvstraps-ffs -- pack target/x86_64-unknown-uefi/release/NvStrapsReBar.efi target/x86_64-unknown-uefi/release/NvStrapsReBar.ffs && cargo run -p nvstraps-ffs -- inspect target/x86_64-unknown-uefi/release/NvStrapsReBar.ffs && npm run build:external-efi",
+    "build:external-efi": "node scripts/build-external-efi.mjs",
+    "build:linux-helper": "node scripts/build-linux-helper.mjs",
+    "build:linux-packages": "node scripts/build-linux-packages.mjs",
+    "check:linux-packages": "bash scripts/check-linux-packages.sh",
+    "test:linux-rendering": "bash scripts/test-linux-rendering.sh",
+    "prepare:desktop": "rustup target add x86_64-unknown-uefi && npm run build:firmware && npm run build:linux-helper",
+    "prepare:macos": "node scripts/prepare-macos.mjs",
+    "check:firmware": "cargo test -p nvstraps-ffs && npm run build:firmware",
+    "test:qemu": "bash scripts/qemu-smoke.sh",
+    "build:external": "node scripts/build-external.mjs",
+    "test:qemu:external": "bash scripts/qemu-external.sh",
+    "test:qemu:secure-boot": "bash scripts/qemu-secure-boot.sh",
+    "test:qemu:linux-helper": "bash scripts/qemu-linux-helper.sh",
+    "tauri": "tauri",
+    "tauri:ci": "tauri build --no-bundle",
+    "tauri:simulated": "tauri build --debug --no-bundle --features simulated-machine --config src-tauri/tauri.simulated.conf.json -- --config profile.dev.package.nvstraps-ffs.opt-level=3 --config profile.dev.package.lzma-sdk-rs.opt-level=3 --config profile.dev.package.oxiarc-lzma.opt-level=3 --config profile.dev.package.flate2.opt-level=3 --config profile.dev.package.zlib-rs.opt-level=3 --config profile.dev.package.sha2.opt-level=3"
+  },
+  "dependencies": {
+    "@tauri-apps/api": "2.12.5",
+    "@tauri-apps/plugin-dialog": "2.8.4",
+    "react": "19.2.8",
+    "react-dom": "19.2.8"
+  },
+  "devDependencies": {
+    "@playwright/test": "1.62.1",
+    "@tauri-apps/cli": "2.12.6",
+    "@types/node": "24.13.3",
+    "@types/react": "19.2.14",
+    "@types/react-dom": "19.2.3",
+    "@vitejs/plugin-react": "6.0.5",
+    "typescript": "7.0.2",
+    "vite": "8.2.6",
+    "vitest": "4.1.12"
+  }
+}

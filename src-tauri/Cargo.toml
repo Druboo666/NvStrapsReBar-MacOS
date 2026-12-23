@@ -1,0 +1,76 @@
+[package]
+name = "nvstraps-rebar"
+version = "1.1.28"
+description = "Tauri configuration utility for NvStrapsReBar"
+authors = ["NvStrapsReBar contributors"]
+edition = "2024"
+rust-version.workspace = true
+license = "MIT"
+
+[features]
+simulated-machine = ["dep:base64"]
+
+[lib]
+name = "nvstraps_rebar_lib"
+crate-type = ["staticlib", "cdylib", "rlib"]
+
+[[bin]]
+name = "NvStrapsReBar"
+path = "src/main.rs"
+
+[build-dependencies]
+tauri-build = { version = "2.7.6", features = [] }
+
+[dependencies]
+base64 = { version = "0.22.1", optional = true }
+nvstraps-core = { path = "../crates/nvstraps-core" }
+nvstraps-deploy = { path = "../crates/nvstraps-deploy" }
+nvstraps-external = { path = "../crates/nvstraps-external" }
+nvstraps-external-tool = { path = "../crates/nvstraps-external-tool" }
+nvstraps-ffs = { path = "../crates/nvstraps-ffs" }
+nvstraps-legacy = { path = "../crates/nvstraps-legacy" }
+quick-xml = { version = "0.41.0", features = ["serialize"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+tauri = { version = "2.12.7", features = [] }
+tauri-plugin-dialog = "2.8.4"
+tauri-plugin-window-state = "2.5.0"
+thiserror = "2"
+
+[target.'cfg(target_os = "linux")'.dependencies]
+# The version Tauri itself uses; `WebviewWindow::gtk_window` hands out its types.
+gtk = "0.18"
+nvstraps-linux-helper = { path = "../crates/nvstraps-linux-helper" }
+# Which WebKitGTK rendering setting NVIDIA's driver needs under which desktop session.
+webkit2gtk-nvidia-quirk = "2.3.0"
+
+[target.'cfg(target_os = "macos")'.dependencies]
+libc = "0.2"
+# The request protocol is shared with the Linux helper.
+nvstraps-linux-helper = { path = "../crates/nvstraps-linux-helper" }
+nvstraps-macos-helper = { path = "../crates/nvstraps-macos-helper" }
+
+[target.'cfg(windows)'.dependencies]
+winreg = "0.55.0"
+windows = { version = "0.62.2", features = [
+  "Win32_Graphics_Dxgi",
+  "Win32_Graphics_Dxgi_Common",
+] }
+windows-sys = { version = "0.61.2", features = [
+  "Win32_Devices_DeviceAndDriverInstallation",
+  "Win32_Devices_Properties",
+  "Win32_Foundation",
+  "Win32_Security",
+  "Win32_Storage_FileSystem",
+  "Win32_System_IO",
+  "Win32_System_Ioctl",
+  "Win32_System_LibraryLoader",
+  "Win32_System_SystemInformation",
+  "Win32_System_Threading",
+  "Win32_System_WindowsProgramming",
+  "Win32_UI_Shell",
+  "Win32_UI_WindowsAndMessaging",
+] }
+
+[dev-dependencies]
+nvstraps-legacy = { path = "../crates/nvstraps-legacy", features = ["test-support"] }

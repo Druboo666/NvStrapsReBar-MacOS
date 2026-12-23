@@ -1,5 +1,8 @@
 # NvStrapsReBar for macOS (v0.3)
 
+This utility is for the original v0.3 driver only. For NvStrapsReBar-Tauri 1.x or the original from
+v0.4, use the [app](../../README.md).
+
 A native Intel macOS Terminal utility for the **upstream v0.3**
 `NvStrapsReBar.ffs` driver. It reads and writes the same EFI configuration as
 `NvStrapsReBar.exe`, so you can configure the driver without booting Windows.

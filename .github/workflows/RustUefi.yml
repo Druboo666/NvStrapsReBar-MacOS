@@ -1,0 +1,130 @@
+name: Rust UEFI validation
+
+on:
+  pull_request:
+    branches: ["master"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  scope:
+    name: Decide whether heavy CI is required
+    runs-on: ubuntu-latest
+    outputs:
+      run-heavy: ${{ steps.scope.outputs.run-heavy }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+      - id: scope
+        name: Classify the change
+        env:
+          CI_SCOPE_EVENT_NAME: ${{ github.event_name }}
+          CI_SCOPE_BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          CI_SCOPE_HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          CI_SCOPE_TEXT: ${{ github.event.pull_request.title || '' }}
+        run: node tools/ci-scope.mjs
+
+  validate-rust-uefi:
+    # Linux only: the Tauri workflow's native-windows job already tests, lints and builds the whole
+    # workspace and the driver on Windows, and UEFI-target lints do not depend on the host.
+    name: Validate Rust DXE port
+    needs: scope
+    if: needs.scope.outputs.run-heavy == 'true'
+    # Pinned: the QEMU proofs start from OVMF's built-in UEFI shell. The OVMF of ubuntu-26.04
+    # (ubuntu-latest since 2026-11-11) does not fall through to it, so the first boot stops at
+    # "No bootable option or device was found" and times out. The same commit passes with the
+    # OVMF of 24.04 and of Debian 13.
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          # musl: the Linux root helper is booted from an initramfs, so it has to be static.
+          targets: x86_64-unknown-uefi, x86_64-unknown-linux-musl
+          components: clippy, rustfmt
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: |
+            . -> target
+
+      - name: Enforce the Rust-only source boundary
+        run: npm run check:riir
+
+      - name: Test the portable Rust modules
+        run: cargo test -p nvstraps-core -p nvstraps-deploy -p nvstraps-ffs -p nvstraps-uefi -p nvstraps-s3-probe -p nvstraps-external -p nvstraps-external-tool -p nvstraps-linux-helper --all-targets
+
+      - name: Build, validate, and wrap the Rust boot-service driver
+        run: npm run build:firmware
+
+      - name: Reject warnings in host-side firmware tooling
+        run: cargo clippy -p nvstraps-ffs -p nvstraps-uefi -p nvstraps-s3-probe -p nvstraps-external -p nvstraps-external-tool -p nvstraps-linux-helper --all-targets -- -D warnings
+
+      - name: Reject warnings in the UEFI target
+        run: cargo clippy -p nvstraps-uefi -p nvstraps-s3-probe -p nvstraps-external-efi --release --target x86_64-unknown-uefi -- -D warnings
+
+      - name: Install OVMF and QEMU
+        run: sudo apt-get update && sudo apt-get install --yes ovmf qemu-system-x86 dosfstools mtools python3-virt-firmware osslsigncode busybox-static cpio
+
+      - name: Prove dispatch, the host-bridge hook, S3 protocol access and an S3 suspend/resume cycle
+        run: npm run test:qemu
+
+      - name: Prove disk-loaded diagnostic, external plan, modeled GPU transaction and real EFI handoff
+        run: npm run test:qemu:external
+
+      - name: Prove Secure Boot runs the signed diagnostic and refuses unsigned or changed ones
+        run: npm run test:qemu:secure-boot
+
+      # Boots a stock Ubuntu kernel (downloaded as a package, never installed) on OVMF with the
+      # driver injected, and lets the production helper be the only writer of the variable.
+      - name: Prove the driver acts on the configuration the Linux helper writes, and stops after it deletes it
+        run: npm run test:qemu:linux-helper
+
+      - name: Upload Linux helper evidence (logs only)
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: linux-helper-qemu-evidence
+          path: target/qemu-linux-helper/**/logs/*
+          if-no-files-found: warn
+          retention-days: 7
+
+      - name: Upload Secure Boot evidence (logs and reports only)
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: secure-boot-qemu-evidence
+          path: target/qemu-secure-boot/**/logs/*
+          if-no-files-found: warn
+          retention-days: 7
+
+      - name: Upload external EFI evidence (logs and reports only)
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: external-efi-qemu-evidence
+          path: target/qemu-external/**/logs/*
+          if-no-files-found: warn
+          retention-days: 7
+
+      - name: Upload QEMU evidence
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: rust-uefi-qemu-evidence
+          path: target/qemu-smoke/
+          if-no-files-found: error
+          retention-days: 7

@@ -1,89 +1,89 @@
-# NvStrapsReBar-MacOS
+# NvStrapsReBar for macOS
 
-A native **Intel macOS** version of the configuration utility from
-[terminatorul/NvStrapsReBar v0.3](https://github.com/terminatorul/NvStrapsReBar/releases/tag/v0.3).
-Configure GPU and PCI BAR sizes from macOS without booting Windows.
+**Resizable BAR for NVIDIA Turing GPUs (GTX 1600 / RTX 2000), set up from macOS.**
 
-[Download the macOS release](https://github.com/HighDelay/NvStrapsReBar-MacOS/releases/latest)
+This is the [NvStrapsReBar-Tauri](https://github.com/115dkk/NvStrapsReBar-Tauri) app with a macOS
+backend, on top of [HighDelay/NvStrapsReBar-MacOS](https://github.com/HighDelay/NvStrapsReBar-MacOS).
+It adds the NvStrapsReBar UEFI driver to your motherboard's BIOS file, edits that driver's settings
+and shows the BAR size your GPU has now. You do not need to start Windows or Linux for any of it.
 
-The release ZIP includes:
+![The app's home screen on a PC where Resizable BAR is on](docs/frontend-gallery/15-linux-home-on-en-1180x760.png)
 
-- `NvStrapsReBar`: the native macOS Terminal utility.
-- `NvStrapsReBar.command`: a double-click Terminal launcher.
-- `NvStrapsReBar.ffs`: the **original, unmodified upstream v0.3 UEFI driver**.
-- Documentation, the MIT license, SHA-256 checksums, and driver provenance.
+*The Linux app's screen from the preview gallery; the macOS app shows the same one.*
 
-## Run
+## What works on macOS
 
-Extract the ZIP and double-click `NvStrapsReBar.command`. Enter your macOS
-password when `sudo` asks for it. In the menu, `E` toggles automatic Turing GPU
-sizes, `P` selects the target PCI BAR size, and `S` saves. `V` previews changes;
-`Q` quits. Changes stay in memory until you save.
+| | |
+| --- | --- |
+| Prepare a BIOS file with the driver, with checks, recovery questions and an export to USB | Yes |
+| Read the driver's status and settings | Yes, without a password |
+| BAR Settings: automatic sizes, per-GPU sizes and exclusions, motherboard-side limit, settings files | Yes; saving asks for an administrator's password |
+| Current BAR size | Yes, from the IORegistry, checked against the NVRM driver when it is loaded |
+| Restart, and restart into BIOS setup | Yes, where the firmware offers it |
+| Per-game switches | No. They edit profiles of NVIDIA's Windows driver |
+| The route that leaves the BIOS alone (external EFI) | No. It is Windows-only upstream too |
 
-For a read-only view from Terminal:
-
-```sh
-./NvStrapsReBar --show
-```
-
-Command-line configuration is a preview until you include `--save`:
-
-```sh
-./NvStrapsReBar --enable --pci-size 64
-sudo ./NvStrapsReBar --enable --pci-size 64 --save
-```
-
-Use the settings appropriate to your motherboard. Boards with working native
-ReBAR support generally use PCI selector `0` (system default); older boards
-may need `64` (configure selected GPUs). See the
-[macOS documentation](ReBarState/macos/README.md) for all selectors, per-GPU
-settings, backups, restoration, and bootloader requirements.
+[docs/MACOS.md](docs/MACOS.md) says how each part works and what has been tested.
 
 ## Requirements
 
-- Intel macOS 10.15 or later and an NVIDIA GPU visible to IOKit.
-- The upstream **v0.3** `NvStrapsReBar.ffs` driver installed in motherboard
-  firmware, using the [upstream installation instructions](https://github.com/terminatorul/NvStrapsReBar/tree/v0.3#updating-uefi-image).
-- Working access to the driver's EFI variables. OpenCore/emulated NVRAM setups
-  must expose and persist the driver's custom GUID.
+- An Intel Mac or Hackintosh with macOS 13 or later, started through UEFI. Apple Silicon has no
+  NVIDIA PCI GPU to configure.
+- A GTX 1600 or RTX 2000 GPU.
+- **Above 4G Decoding** on and **CSM** off in BIOS setup.
+- The official BIOS file for your exact board, and a flash and a recovery route that work.
+- With OpenCore: NVRAM writes must reach the firmware. To let the app show your real board instead
+  of the Mac it imitates, set bit 3 of `Misc > Security > ExposeSensitiveData`.
 
-A reboot is still required after saving. The utility does not flash firmware
-or install a GPU driver. It targets the **v0.3 firmware format**; upstream
-v0.4 uses an incompatible format. Apple Silicon is not supported.
+A bad BIOS flash can leave a board unbootable. Continue only when you know your recovery route works.
 
-Follow upstream's firmware prerequisites: enable ReBAR in UEFI Setup, or enable
-Above 4G Decoding and disable CSM on older boards. Disable NvStrapsReBar before
-hardware or UEFI setup changes.
+## Which tool for which driver
 
-Every save makes a binary backup, checks GPU/bridge addresses, and verifies
-firmware readback. Readback does not verify persistence across reboot.
+The settings format changed after the original driver's v0.3, so the tool has to match the driver in
+your BIOS:
+
+| Driver in the BIOS | Tool |
+| --- | --- |
+| NvStrapsReBar-Tauri 1.x, or the original from v0.4 | This app |
+| The original v0.3 | The [terminal utility](ReBarState/macos/README.md) in `ReBarState/macos` |
+
+The terminal utility refuses settings in the newer format rather than misread them.
 
 ## Build
 
-With Apple's Command Line Tools installed:
+You need Apple's Command Line Tools, Node.js 24 or later and stable Rust.
 
 ```sh
-sh ReBarState/macos/build.sh --test
+npm ci
+npm run tauri build
 ```
 
-The native executable, launcher, original upstream driver, and release ZIP
-are written to `build/macos`. The first package build downloads and verifies
-the original v0.3 driver. Tests check binary compatibility, selector precedence,
-hardware validation, and malformed inputs under AddressSanitizer and
-UndefinedBehaviorSanitizer without writing firmware variables.
+The app and disk image are written below `target/release/bundle`. The build downloads the UEFI driver
+of the matching NvStrapsReBar-Tauri release and checks its SHA-256, so the file you flash is the one
+published there. The app is signed ad hoc and not notarized: on another Mac, allow it once in
+System Settings > Privacy & Security.
 
-The executable is ad-hoc signed; it is not Developer ID signed or notarized.
-CMake instructions and implementation details are in the
-[macOS README](ReBarState/macos/README.md).
+```sh
+npm run check                                # frontend
+cargo test -p nvstraps-rebar -p nvstraps-macos-helper
+sh ReBarState/macos/build.sh --test          # v0.3 terminal utility
+```
+
+The source for the Windows and Linux apps is unchanged here; get those from
+[NvStrapsReBar-Tauri](https://github.com/115dkk/NvStrapsReBar-Tauri/releases/latest).
+
+## Before changing hardware
+
+Save your settings to a file (BAR Settings has a button for it), turn the expansion off, save and
+shut down, and only then swap or move cards. The driver finds the GPU by addresses that move when the
+hardware changes. It also sits out a boot after BIOS setup settings change; save the settings again
+after such a change.
 
 ## Credits and license
 
-The firmware driver, GPU registry, and Windows tool are from
-[terminatorul/NvStrapsReBar](https://github.com/terminatorul/NvStrapsReBar),
-based on [xCuri0/ReBarUEFI](https://github.com/xCuri0/ReBarUEFI) and the NVIDIA
-register research documented by [envytools](https://github.com/envytools/envytools).
-The bundled `.ffs` is the upstream release asset, not a rebuild. Its SHA-256
-and original download URL are recorded in
-[UPSTREAM-DRIVER.txt](ReBarState/macos/UPSTREAM-DRIVER.txt).
-
-[MIT license](LICENSE).
+[terminatorul/NvStrapsReBar](https://github.com/terminatorul/NvStrapsReBar) is the original driver and
+tool, based on [xCuri0/ReBarUEFI](https://github.com/xCuri0/ReBarUEFI) and
+[envytools](https://github.com/envytools/envytools).
+[115dkk/NvStrapsReBar-Tauri](https://github.com/115dkk/NvStrapsReBar-Tauri) is the Rust driver and the
+app. [HighDelay/NvStrapsReBar-MacOS](https://github.com/HighDelay/NvStrapsReBar-MacOS) is the macOS
+terminal utility. [MIT license](LICENSE).

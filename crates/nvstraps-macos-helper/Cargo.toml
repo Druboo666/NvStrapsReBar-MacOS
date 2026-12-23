@@ -1,0 +1,23 @@
+[package]
+name = "nvstraps-macos-helper"
+version = "1.1.28"
+description = "IORegistry access and the root helper that writes the NvStrapsReBar EFI variable on macOS"
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+
+[[bin]]
+name = "nvstraps-rebar-macos-helper"
+path = "src/main.rs"
+test = false
+bench = false
+
+[dependencies]
+nvstraps-core = { path = "../nvstraps-core" }
+# The request protocol and the validating server loop are the ones the Linux helper uses.
+nvstraps-linux-helper = { path = "../nvstraps-linux-helper" }
+
+[target.'cfg(target_os = "macos")'.dependencies]
+core-foundation = "0.10.1"
+core-foundation-sys = "0.8.7"
+libc = "0.2"
