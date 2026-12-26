@@ -63,10 +63,10 @@ correctly, and the packaged app showed them.
 
 That PC had settings the driver skipped after a BIOS setup change. They stay stored as on, so upstream
 v1.1.28 shows no Save button for them; here BAR Settings offers to save them again unchanged, which
-makes the driver record the current BIOS setup at the next boot.
+makes the driver record the current BIOS setup at the next boot. Saving them that way through the
+password dialog and restarting took BAR1 from 256 MiB to 8 GiB.
 
-Not yet tested on hardware: saving through the password dialog, both kinds of restart, and a BIOS file
-prepared on macOS and flashed. The helper's protocol, its error paths and the parsers have unit tests.
+Not yet tested on hardware: the app's own restart buttons, and a BIOS file prepared on macOS and flashed. The helper's protocol, its error paths and the parsers have unit tests.
 
 The hardware checks only read:
 

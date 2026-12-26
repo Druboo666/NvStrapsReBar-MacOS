@@ -7,17 +7,17 @@ backend, on top of [HighDelay/NvStrapsReBar-MacOS](https://github.com/HighDelay/
 It adds the NvStrapsReBar UEFI driver to your motherboard's BIOS file, edits that driver's settings
 and shows the BAR size your GPU has now. You do not need to start Windows or Linux for any of it.
 
-![The app's home screen on a PC where Resizable BAR is on](docs/frontend-gallery/15-linux-home-on-en-1180x760.png)
+![The macOS app's home screen: Resizable BAR is on, RTX 2080, 8 GiB](docs/macos/home-on.jpg)
 
-*The Linux app's screen from the preview gallery; the macOS app shows the same one.*
+![BAR Settings in the macOS app, offering to turn expansion back on](docs/macos/bar-settings.jpg)
 
 ## What works on macOS
 
 | | |
 | --- | --- |
 | Prepare a BIOS file with the driver, with checks, recovery questions and an export to USB | Yes |
-| Read the driver's status and settings | Yes, without a password |
-| BAR Settings: automatic sizes, per-GPU sizes and exclusions, motherboard-side limit, settings files | Yes; saving asks for an administrator's password |
+| Show the GPU, the current BAR size and the board | Yes, without a password |
+| BAR Settings: automatic sizes, per-GPU sizes and exclusions, motherboard-side limit, settings files | Yes; loading and saving them asks for an administrator's password |
 | Current BAR size | Yes, from the IORegistry, checked against the NVRM driver when it is loaded |
 | Restart, and restart into BIOS setup | Yes, where the firmware offers it |
 | Per-game switches | No. They edit profiles of NVIDIA's Windows driver |
@@ -69,7 +69,7 @@ cargo test -p nvstraps-rebar -p nvstraps-macos-helper
 sh ReBarState/macos/build.sh --test          # v0.3 terminal utility
 ```
 
-The source for the Windows and Linux apps is unchanged here; get those from
+Only the macOS app is built and tested here; get the Windows and Linux apps from
 [NvStrapsReBar-Tauri](https://github.com/115dkk/NvStrapsReBar-Tauri/releases/latest).
 
 ## Before changing hardware
